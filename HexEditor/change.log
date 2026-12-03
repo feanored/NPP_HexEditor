@@ -2,6 +2,15 @@
 Change-log for HexEditor.dll
 
 ------------------------------------------------------------------------------------
+26/12/03  v0.9.14-colors :
+------------------------------------------------------------------------------------
+    New: colorize bytes by type in hex and dump view (null, printable, whitespace,
+         control, extended), automatic light/dark palette, colored address column
+    New: extra space every 8 bytes and before the dump column
+    New: options "Colorize bytes by type" and "Extra space every 8 bytes" (Font tab),
+         byte colors can be overridden in HexEditor.ini
+
+------------------------------------------------------------------------------------
 25/10/15  v0.9.14 :
 ------------------------------------------------------------------------------------
     Fix: correct dll version issue from v0.9.13

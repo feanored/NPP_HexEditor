@@ -267,6 +267,8 @@ void OptionDlg::TabUpdate(void)
 	::ShowWindow(::GetDlgItem(_hSelf, IDC_CHECK_ITALIC), bFont);
 	::ShowWindow(::GetDlgItem(_hSelf, IDC_CHECK_UNDERLINE), bFont);
 	::ShowWindow(::GetDlgItem(_hSelf, IDC_CHECK_FOCUSRC), bFont);
+	::ShowWindow(::GetDlgItem(_hSelf, IDC_CHECK_COLORBYTES), bFont);
+	::ShowWindow(::GetDlgItem(_hSelf, IDC_CHECK_GROUPGAP), bFont);
 
 	if (bExt == TRUE) {
 		::SetFocus(::GetDlgItem(_hSelf, IDC_EDIT_EXTLIST));
@@ -340,6 +342,12 @@ void OptionDlg::SetParams(void)
 	}
 	if (_pProp->fontProp.isFocusRect == TRUE) {
 		::SendDlgItemMessage(_hSelf, IDC_CHECK_FOCUSRC, BM_SETCHECK, BST_CHECKED, 0);
+	}
+	if (_pProp->colorProp.isColorizeBytes == TRUE) {
+		::SendDlgItemMessage(_hSelf, IDC_CHECK_COLORBYTES, BM_SETCHECK, BST_CHECKED, 0);
+	}
+	if (_pProp->colorProp.isGroupGap == TRUE) {
+		::SendDlgItemMessage(_hSelf, IDC_CHECK_GROUPGAP, BM_SETCHECK, BST_CHECKED, 0);
 	}
 
 	/* set colors */
@@ -434,6 +442,8 @@ BOOL OptionDlg::GetParams(void)
 		_pProp->fontProp.isUnderline = (::SendDlgItemMessage(_hSelf, IDC_CHECK_UNDERLINE, BM_GETCHECK, 0, 0) == BST_CHECKED);
 		_pProp->fontProp.isCapital = (::SendDlgItemMessage(_hSelf, IDC_CHECK_CLM, BM_GETCHECK, 0, 0) == BST_CHECKED);
 		_pProp->fontProp.isFocusRect = (::SendDlgItemMessage(_hSelf, IDC_CHECK_FOCUSRC, BM_GETCHECK, 0, 0) == BST_CHECKED);
+		_pProp->colorProp.isColorizeBytes = (::SendDlgItemMessage(_hSelf, IDC_CHECK_COLORBYTES, BM_GETCHECK, 0, 0) == BST_CHECKED);
+		_pProp->colorProp.isGroupGap = (::SendDlgItemMessage(_hSelf, IDC_CHECK_GROUPGAP, BM_GETCHECK, 0, 0) == BST_CHECKED);
 
 		_ColCmbRegTxt.getColor(&_pProp->colorProp.rgbRegTxt);
 		_ColCmbRegBk.getColor(&_pProp->colorProp.rgbRegBk);

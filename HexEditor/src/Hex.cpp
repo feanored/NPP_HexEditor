@@ -418,6 +418,14 @@ void loadSettings(void)
 	prop.colorProp.rgbBkMkTxt = ::GetPrivateProfileInt(dlgEditor, rgbBkMkTxt, RGB(0xFF, 0xFF, 0xFF), iniFilePath);
 	prop.colorProp.rgbBkMkBk = ::GetPrivateProfileInt(dlgEditor, rgbBkMkBk, RGB(0xFF, 0x00, 0x00), iniFilePath);
 	prop.colorProp.rgbCurLine = ::GetPrivateProfileInt(dlgEditor, rgbCurLine, RGB(0xDF, 0xDF, 0xDF), iniFilePath);
+	prop.colorProp.isColorizeBytes = ::GetPrivateProfileInt(dlgEditor, colorizeBytes, TRUE, iniFilePath);
+	prop.colorProp.isGroupGap = ::GetPrivateProfileInt(dlgEditor, groupGap, TRUE, iniFilePath);
+	prop.colorProp.rgbByte[static_cast<int>(eByteClass::HEX_BYTE_NULL)] = ::GetPrivateProfileInt(dlgEditor, rgbByteNull, (INT)HEX_COLOR_AUTO, iniFilePath);
+	prop.colorProp.rgbByte[static_cast<int>(eByteClass::HEX_BYTE_PRINT)] = ::GetPrivateProfileInt(dlgEditor, rgbBytePrint, (INT)HEX_COLOR_AUTO, iniFilePath);
+	prop.colorProp.rgbByte[static_cast<int>(eByteClass::HEX_BYTE_SPACE)] = ::GetPrivateProfileInt(dlgEditor, rgbByteSpace, (INT)HEX_COLOR_AUTO, iniFilePath);
+	prop.colorProp.rgbByte[static_cast<int>(eByteClass::HEX_BYTE_CTRL)] = ::GetPrivateProfileInt(dlgEditor, rgbByteCtrl, (INT)HEX_COLOR_AUTO, iniFilePath);
+	prop.colorProp.rgbByte[static_cast<int>(eByteClass::HEX_BYTE_HIGH)] = ::GetPrivateProfileInt(dlgEditor, rgbByteHigh, (INT)HEX_COLOR_AUTO, iniFilePath);
+	prop.colorProp.rgbAddress = ::GetPrivateProfileInt(dlgEditor, rgbAddress, (INT)HEX_COLOR_AUTO, iniFilePath);
 	::GetPrivateProfileString(dlgEditor, fontname, _T("Courier New"), prop.fontProp.szFontName, _countof(prop.fontProp.szFontName), iniFilePath);
 	prop.fontProp.iFontSizeElem = ::GetPrivateProfileInt(dlgEditor, fontsize, FONTSIZE_DEFAULT, iniFilePath);
 	prop.fontProp.isCapital = ::GetPrivateProfileInt(dlgEditor, capital, FALSE, iniFilePath);
@@ -452,6 +460,16 @@ void saveSettings(void)
 	::WritePrivateProfileString(dlgEditor, rgbBkMkTxt, _itot(prop.colorProp.rgbBkMkTxt, temp, 10), iniFilePath);
 	::WritePrivateProfileString(dlgEditor, rgbBkMkBk, _itot(prop.colorProp.rgbBkMkBk, temp, 10), iniFilePath);
 	::WritePrivateProfileString(dlgEditor, rgbCurLine, _itot(prop.colorProp.rgbCurLine, temp, 10), iniFilePath);
+	::WritePrivateProfileString(dlgEditor, colorizeBytes, _itot(prop.colorProp.isColorizeBytes, temp, 10), iniFilePath);
+	::WritePrivateProfileString(dlgEditor, groupGap, _itot(prop.colorProp.isGroupGap, temp, 10), iniFilePath);
+
+	/* byte class colors: automatic colors are not written (missing key = automatic) */
+	const TCHAR* byteKeys[] = { rgbByteNull, rgbBytePrint, rgbByteSpace, rgbByteCtrl, rgbByteHigh };
+	for (int i = 0; i < static_cast<int>(eByteClass::HEX_BYTE_MAX); i++) {
+		COLORREF rgb = prop.colorProp.rgbByte[i];
+		::WritePrivateProfileString(dlgEditor, byteKeys[i], (rgb > 0x00FFFFFF) ? NULL : _itot(rgb, temp, 10), iniFilePath);
+	}
+	::WritePrivateProfileString(dlgEditor, rgbAddress, (prop.colorProp.rgbAddress > 0x00FFFFFF) ? NULL : _itot(prop.colorProp.rgbAddress, temp, 10), iniFilePath);
 	::WritePrivateProfileString(dlgEditor, fontname, prop.fontProp.szFontName, iniFilePath);
 	::WritePrivateProfileString(dlgEditor, fontsize, _itot(prop.fontProp.iFontSizeElem, temp, 10), iniFilePath);
 	::WritePrivateProfileString(dlgEditor, capital, _itot(prop.fontProp.isCapital, temp, 10), iniFilePath);
@@ -594,6 +612,68 @@ COLORREF getColor(eColorType type)
 		return prop.colorProp.rgbCurLine;
 	}
 	return 0;
+}
+
+BOOL isColorizeBytes(void)
+{
+	return prop.colorProp.isColorizeBytes;
+}
+
+BOOL isGroupGap(void)
+{
+	return prop.colorProp.isGroupGap;
+}
+
+eByteClass getByteClass(UCHAR byte)
+{
+	if (byte == 0x00)
+		return eByteClass::HEX_BYTE_NULL;
+	if ((byte == 0x09) || (byte == 0x0A) || (byte == 0x0D) || (byte == 0x20))
+		return eByteClass::HEX_BYTE_SPACE;
+	if ((byte < 0x20) || (byte == 0x7F))
+		return eByteClass::HEX_BYTE_CTRL;
+	if (byte < 0x7F)
+		return eByteClass::HEX_BYTE_PRINT;
+	return eByteClass::HEX_BYTE_HIGH;
+}
+
+/* true if the regular background is dark, so brighter text colors are used */
+static BOOL isDarkBackground(void)
+{
+	COLORREF bk = prop.colorProp.rgbRegBk;
+	UINT luma = (GetRValue(bk) * 299 + GetGValue(bk) * 587 + GetBValue(bk) * 114) / 1000;
+	return (luma < 128);
+}
+
+COLORREF getByteColor(UCHAR byte)
+{
+	/* automatic palettes: { light background, dark background } */
+	static const COLORREF autoColors[static_cast<int>(eByteClass::HEX_BYTE_MAX)][2] = {
+		{ RGB(0xB4, 0xB4, 0xB4), RGB(0x5C, 0x63, 0x70) },	// null      : soft gray
+		{ RGB(0x1A, 0x5F, 0xB4), RGB(0x61, 0xAF, 0xEF) },	// printable : blue
+		{ RGB(0x1E, 0x8A, 0x4C), RGB(0x98, 0xC3, 0x79) },	// whitespace: green
+		{ RGB(0xB8, 0x32, 0x80), RGB(0xC6, 0x78, 0xDD) },	// control   : magenta
+		{ RGB(0xC8, 0x5A, 0x00), RGB(0xE5, 0xA0, 0x5C) },	// extended  : orange
+	};
+
+	if (prop.colorProp.isColorizeBytes == FALSE)
+		return prop.colorProp.rgbRegTxt;
+
+	int cls = static_cast<int>(getByteClass(byte));
+	COLORREF rgb = prop.colorProp.rgbByte[cls];
+	if (rgb > 0x00FFFFFF)
+		rgb = autoColors[cls][isDarkBackground() ? 1 : 0];
+	return rgb;
+}
+
+COLORREF getAddressColor(void)
+{
+	if (prop.colorProp.isColorizeBytes == FALSE)
+		return prop.colorProp.rgbRegTxt;
+
+	if (prop.colorProp.rgbAddress <= 0x00FFFFFF)
+		return prop.colorProp.rgbAddress;
+	return isDarkBackground() ? RGB(0x8C, 0x96, 0xAA) : RGB(0x6A, 0x73, 0x8C);
 }
 
 /***

@@ -1006,6 +1006,9 @@ void HexEdit::UpdateHeader(BOOL)
 		::GetTextExtentPoint32(hDc, _T("0"), 1, &size);
 		::ReleaseDC(_hListCtrl, hDc);
 
+		/* extra space between groups of 8 bytes (one char wide) */
+		_iGroupGap = isGroupGap() ? size.cx : 0;
+
 		/* update header now */
 		TCHAR	temp[17];
 
@@ -1029,7 +1032,7 @@ void HexEdit::UpdateHeader(BOOL)
 			ColSetupTermin.fmt = LVCFMT_CENTER;
 			ColSetupTermin.pszText = temp;
 			ColSetupTermin.cchTextMax = 6;
-			ColSetupTermin.cx = size.cx * (((_pCurProp->isBin) ? 8 : 2) * _pCurProp->bits + 1);
+			ColSetupTermin.cx = size.cx * (((_pCurProp->isBin) ? 8 : 2) * _pCurProp->bits + 1) + GetGroupGap(i + 1);
 			ListView_InsertColumn(_hListCtrl, i + 1, &ColSetupTermin);
 		}
 
@@ -1893,7 +1896,6 @@ void HexEdit::DumpConvert(LPSTR text, UINT length)
 	else
 	{
 		CHAR	temp[129]{};
-		LPSTR	pText = text;
 
 		/* i must be unsigned */
 		for (UINT i = 0; i < length; i++)
@@ -1901,30 +1903,56 @@ void HexEdit::DumpConvert(LPSTR text, UINT length)
 			temp[i] = ascii[(UCHAR)text[i]];
 		}
 
-		UINT offset = length % _pCurProp->bits;
-		UINT max = length / _pCurProp->bits + 1;
+		ReorderLittle(temp, text, length);
+	}
+}
 
-		for (UINT i = 1; i <= max; i++)
+void HexEdit::ReorderLittle(LPCSTR src, LPSTR dst, UINT length)
+{
+	LPSTR	pText = dst;
+	UINT	offset = length % _pCurProp->bits;
+	UINT	max = length / _pCurProp->bits + 1;
+
+	for (UINT i = 1; i <= max; i++)
+	{
+		if (i == max)
 		{
-			if (i == max)
+			for (UINT j = 1; j <= offset && j <= length; j++)
 			{
-				for (UINT j = 1; j <= offset && j <= length; j++)
-				{
-					*pText = temp[length - j];
-					pText++;
-				}
-			}
-			else
-			{
-				for (UINT j = 1; j <= _pCurProp->bits; j++)
-				{
-					*pText = temp[_pCurProp->bits * i - j];
-					pText++;
-				}
+				*pText = src[length - j];
+				pText++;
 			}
 		}
-		*pText = NULL;
+		else
+		{
+			for (UINT j = 1; j <= _pCurProp->bits; j++)
+			{
+				*pText = src[_pCurProp->bits * i - j];
+				pText++;
+			}
+		}
 	}
+	*pText = NULL;
+}
+
+UINT HexEdit::GetDumpBytes(DWORD item, UCHAR* bytes)
+{
+	UINT	posBeg = item * VIEW_ROW;
+	UINT	length = 0;
+	CHAR	raw[129]{};
+
+	if (posBeg < _currLength) {
+		length = ((posBeg + VIEW_ROW) <= _currLength) ? VIEW_ROW : (_currLength - posBeg);
+		ScintillaGetText(_hParentHandle, raw, posBeg, posBeg + length);
+	}
+
+	if ((_pCurProp->isLittle == TRUE) && (length != 0)) {
+		ReorderLittle(raw, (LPSTR)bytes, length);
+	}
+	else {
+		memcpy(bytes, raw, length);
+	}
+	return length;
 }
 
 
@@ -2289,7 +2317,7 @@ void HexEdit::DrawAddressText(HDC hDc, DWORD iItem)
 {
 	RECT		rc {};
 	SIZE		size {};
-	COLORREF    color = getColor(eColorType::HEX_COLOR_REG_TXT);
+	COLORREF    color = getAddressColor();
 	TCHAR		text[17]{};
 
 	/* get list information */
@@ -2636,15 +2664,20 @@ void HexEdit::DrawItemText(HDC hDc, DWORD item, INT subItem)
 	ListView_GetItemText(_hListCtrl, item, subItem, text, 65);
 	ListView_GetSubItemRect(_hListCtrl, item, subItem, LVIR_BOUNDS, &rc);
 
-	/* calculate text begin position */
+	/* calculate text begin position (centered, the group gap stays on the right) */
 	::GetTextExtentPoint32(hDc, text, SUBITEM_LENGTH, &size);
 	rcText = rc;
-	rcText.left += (rc.right - rc.left - size.cx) / 2;
+	rcText.left += (rc.right - GetGroupGap(subItem) - rc.left - size.cx) / 2;
 	rcCursor = rcText;
 	rcCursor.right = rcCursor.left;
 
 	/* draw normal text */
-	DrawPartOfItemText(hDc, rc, rcText, text, 0, SUBITEM_LENGTH, eSelItem::HEX_ITEM_MIDDLE, eSelType::HEX_COLOR_REG);
+	if (isColorizeBytes()) {
+		DrawColoredItemText(hDc, rcText, text);
+	}
+	else {
+		DrawPartOfItemText(hDc, rc, rcText, text, 0, SUBITEM_LENGTH, eSelItem::HEX_ITEM_MIDDLE, eSelType::HEX_COLOR_REG);
+	}
 
 	/* draw compare highlight */
 	if (_pCurProp->pCmpResult != NULL)
@@ -2879,6 +2912,79 @@ void HexEdit::DrawItemText(HDC hDc, DWORD item, INT subItem)
 			}
 		}
 	}
+}
+
+/* decode one byte out of its hex ("4F") or binary ("01001111") text; returns FALSE for blanks after EOF */
+static BOOL DecodeByteText(LPCTSTR text, UINT digits, BOOL isBin, UCHAR* byte)
+{
+	UINT value = 0;
+
+	for (UINT i = 0; i < digits; i++)
+	{
+		TCHAR	c = text[i];
+		UINT	digit = 0;
+
+		if ((c >= '0') && (c <= '9'))		digit = c - '0';
+		else if ((c >= 'a') && (c <= 'f'))	digit = c - 'a' + 10;
+		else if ((c >= 'A') && (c <= 'F'))	digit = c - 'A' + 10;
+		else return FALSE;
+
+		value = isBin ? ((value << 1) | (digit & 0x01)) : ((value << 4) | digit);
+	}
+	*byte = (UCHAR)value;
+	return TRUE;
+}
+
+void HexEdit::DrawColoredItemText(HDC hDc, RECT rcText, LPTSTR text)
+{
+	SIZE		size {};
+	UINT		digits = FACTOR;
+	COLORREF	rgbOldTxt = ::GetTextColor(hDc);
+
+	for (UINT i = 0; i < _pCurProp->bits; i++)
+	{
+		UCHAR	byte = 0;
+		if (DecodeByteText(&text[i * digits], digits, _pCurProp->isBin, &byte) == FALSE)
+			continue;
+
+		RECT	rc = rcText;
+		::GetTextExtentPoint32(hDc, text, i * digits, &size);
+		rc.left += size.cx;
+
+		::SetTextColor(hDc, getByteColor(byte));
+		::DrawText(hDc, &text[i * digits], digits, &rc, DT_LEFT | DT_HEX_VIEW);
+	}
+	::SetTextColor(hDc, rgbOldTxt);
+}
+
+void HexEdit::DrawColoredDumpText(HDC hDc, RECT rc, LPTSTR text, DWORD item, UINT length)
+{
+	SIZE		size {};
+	UCHAR		bytes[129]{};
+	UINT		count = GetDumpBytes(item, bytes);
+	COLORREF	rgbOldTxt = ::GetTextColor(hDc);
+
+	if (count > length)
+		count = length;
+
+	/* draw runs of characters with the same color to keep the number of calls low */
+	UINT beg = 0;
+	while (beg < count)
+	{
+		COLORREF	rgb = getByteColor(bytes[beg]);
+		UINT		end = beg + 1;
+		while ((end < count) && (getByteColor(bytes[end]) == rgb))
+			end++;
+
+		RECT	rcRun = rc;
+		::GetTextExtentPoint32(hDc, text, beg, &size);
+		rcRun.left += size.cx;
+
+		::SetTextColor(hDc, rgb);
+		::DrawText(hDc, &text[beg], end - beg, &rcRun, DT_LEFT | DT_HEX_VIEW);
+		beg = end;
+	}
+	::SetTextColor(hDc, rgbOldTxt);
 }
 
 void HexEdit::DrawPartOfItemText(HDC hDc, RECT rc, RECT rcText, LPTSTR text, UINT beg, UINT length, eSelItem sel, eSelType type)
@@ -3225,7 +3331,12 @@ void HexEdit::DrawDumpText(HDC hDc, DWORD item, INT subItem)
 		diff = _currLength - (item * VIEW_ROW);
 		memset(&text[diff], 0x20, 129 - diff);
 	}
-	DrawPartOfDumpText(hDc, rc, text, 0, diff, eSelType::HEX_COLOR_REG);
+	if (isColorizeBytes()) {
+		DrawColoredDumpText(hDc, rc, text, item, diff);
+	}
+	else {
+		DrawPartOfDumpText(hDc, rc, text, 0, diff, eSelType::HEX_COLOR_REG);
+	}
 
 	/* draw compare highlight */
 	if (_pCurProp->pCmpResult != NULL)
@@ -3439,9 +3550,9 @@ INT HexEdit::CalcCursorPos(LV_HITTESTINFO info)
 	}
 	else
 	{
-		/* left offset */
+		/* left offset (same centering as in DrawItemText) */
 		::GetTextExtentPoint32(hDc, text, SUBITEM_LENGTH, &size);
-		rc.left += ((rc.right - rc.left) - size.cx) / 2;
+		rc.left += ((rc.right - GetGroupGap(info.iSubItem) - rc.left) - size.cx) / 2;
 
 		/* get clicked position */
 		for (cursorPos = 0; cursorPos < (UINT)VIEW_ROW; cursorPos++) {

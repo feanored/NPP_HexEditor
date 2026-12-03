@@ -397,6 +397,24 @@ private:
 	void DrawDumpText(HDC hDc, DWORD item, INT subItem);
 	void DrawPartOfDumpText(HDC hDc, RECT rc, LPTSTR text, UINT beg, UINT length, eSelType type);
 
+	/* for colored bytes and group gaps */
+	void DrawColoredItemText(HDC hDc, RECT rcText, LPTSTR text);
+	void DrawColoredDumpText(HDC hDc, RECT rc, LPTSTR text, DWORD item, UINT length);
+	void ReorderLittle(LPCSTR src, LPSTR dst, UINT length);
+	UINT GetDumpBytes(DWORD item, UCHAR* bytes);
+
+	/* extra pixels on the right of a hex column that closes a group of 8 bytes,
+	   the last hex column always gets it as separator to the dump */
+	INT GetGroupGap(INT subItem) const
+	{
+		if ((_iGroupGap == 0) || (_pCurProp == NULL) || (subItem < 1) ||
+			(static_cast<UINT>(subItem) > _pCurProp->columns))
+			return 0;
+		if (static_cast<UINT>(subItem) == _pCurProp->columns)
+			return _iGroupGap;
+		return (((static_cast<UINT>(subItem) * _pCurProp->bits) % HEX_GROUP_BYTES) == 0) ? _iGroupGap : 0;
+	};
+
 
 	INT  CalcCursorPos(LV_HITTESTINFO info);
 	BOOL GlobalKeys(WPARAM wParam, LPARAM lParam);
@@ -699,6 +717,7 @@ private:
 	HBRUSH				_hBkBrush = nullptr;
 	UINT				_uFirstVisSubItem = 0;
 	UINT				_uLastVisSubItem = 0;
+	INT					_iGroupGap = 0;
 
 	/******************************* virables of list *********************************/
 
