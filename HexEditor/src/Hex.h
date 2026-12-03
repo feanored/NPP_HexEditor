@@ -55,6 +55,14 @@ const TCHAR rgbBkMkBk[] = _T("RGB Bookmark Background");
 const TCHAR rgbCurLine[] = _T("RGB Current Line");
 const TCHAR percent[] = _T("Autostart Percent");
 const TCHAR focusRect[] = _T("Focus Rect");
+const TCHAR colorizeBytes[] = _T("Colorize Bytes");
+const TCHAR groupGap[] = _T("Group Gap Every 8 Bytes");
+const TCHAR rgbByteNull[] = _T("RGB Byte Null");
+const TCHAR rgbBytePrint[] = _T("RGB Byte Printable");
+const TCHAR rgbByteSpace[] = _T("RGB Byte Whitespace");
+const TCHAR rgbByteCtrl[] = _T("RGB Byte Control");
+const TCHAR rgbByteHigh[] = _T("RGB Byte Extended");
+const TCHAR rgbAddress[] = _T("RGB Address");
 
 const TCHAR HEXEDIT_INI[] = _T("\\HexEditor.ini");
 const TCHAR COMPARE_PATH[] = _T("\\Compare");
@@ -107,6 +115,23 @@ typedef enum class eColorType
 	HEX_COLOR_BKMK_BK,
 	HEX_COLOR_CUR_LINE
 } eColorType;
+
+/* byte classes used for the colored hex/dump view */
+typedef enum class eByteClass
+{
+	HEX_BYTE_NULL = 0,		// 0x00
+	HEX_BYTE_PRINT,			// 0x21 - 0x7E
+	HEX_BYTE_SPACE,			// 0x09, 0x0A, 0x0D, 0x20
+	HEX_BYTE_CTRL,			// other 0x01 - 0x1F, 0x7F
+	HEX_BYTE_HIGH,			// 0x80 - 0xFF
+	HEX_BYTE_MAX
+} eByteClass;
+
+/* value stored in the ini to request the automatic (light/dark aware) color */
+constexpr COLORREF HEX_COLOR_AUTO = 0xFFFFFFFF;
+
+/* number of bytes per visual group (an extra gap is drawn between groups) */
+constexpr UINT HEX_GROUP_BYTES = 8;
 
 typedef enum class eSelType
 {
@@ -196,6 +221,10 @@ typedef struct tColor
 	COLORREF			rgbBkMkTxt;				// bookmark text color
 	COLORREF			rgbBkMkBk;				// bookmark background color
 	COLORREF			rgbCurLine;				// current line backgound color
+	BOOL				isColorizeBytes;		// color each byte by its class
+	BOOL				isGroupGap;				// extra gap every 8 bytes
+	COLORREF			rgbByte[static_cast<int>(eByteClass::HEX_BYTE_MAX)];	// byte class colors (HEX_COLOR_AUTO = automatic)
+	COLORREF			rgbAddress;				// address column text color (HEX_COLOR_AUTO = automatic)
 } tColor;
 
 typedef struct tAutoStart
@@ -314,6 +343,11 @@ BOOL isFontItalic(void);
 BOOL isFontUnderline(void);
 BOOL isFocusRect(void);
 COLORREF getColor(eColorType type);
+BOOL isColorizeBytes(void);
+BOOL isGroupGap(void);
+eByteClass getByteClass(UCHAR byte);
+COLORREF getByteColor(UCHAR byte);
+COLORREF getAddressColor(void);
 
 void toggleHexEdit(void);
 void compareHex(void);

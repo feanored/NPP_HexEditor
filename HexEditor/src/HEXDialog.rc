@@ -139,6 +139,12 @@ BEGIN
     CONTROL         "Mirror of Cursor is Rect",IDC_CHECK_FOCUSRC,"Button",
                     BS_AUTOCHECKBOX | BS_NOTIFY | WS_TABSTOP,17,77,120,12,
                     WS_EX_TRANSPARENT
+    CONTROL         "Colorize bytes by type",IDC_CHECK_COLORBYTES,"Button",
+                    BS_AUTOCHECKBOX | BS_NOTIFY | WS_TABSTOP,17,90,190,12,
+                    WS_EX_TRANSPARENT
+    CONTROL         "Extra space every 8 bytes",IDC_CHECK_GROUPGAP,"Button",
+                    BS_AUTOCHECKBOX | BS_NOTIFY | WS_TABSTOP,17,102,190,12,
+                    WS_EX_TRANSPARENT
     CONTROL         "Bold",IDC_CHECK_BOLD,"Button",BS_AUTOCHECKBOX |
                     BS_NOTIFY | WS_TABSTOP,145,50,70,12,WS_EX_TRANSPARENT
     CONTROL         "Italic",IDC_CHECK_ITALIC,"Button",BS_AUTOCHECKBOX |
